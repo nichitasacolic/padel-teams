@@ -2,6 +2,8 @@
 
 A small web app for a padel session with friends. Step one: everyone puts in their name and it goes on the list. Making teams comes next.
 
+**Live:** https://padelvineri.github.io/ (GitHub Pages, published from `main`; a push updates it within about a minute)
+
 ## What it does now
 
 - Type your name and tap **Add me**: it appears on the list with the time you signed in.
