@@ -1,0 +1,9 @@
+{
+  "name": "padel-teams",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sign-in list for a padel session with friends: put your name in, it goes on the list.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

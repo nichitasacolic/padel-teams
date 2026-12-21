@@ -1,0 +1,17 @@
+# dependencies and builds
+node_modules/
+dist/
+
+# secrets and local settings: never commit these
+.env
+.env.*
+*.pem
+*.key
+
+# editor, OS and tool files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/
+*.log
