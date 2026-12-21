@@ -1,14 +1,13 @@
 /* Padel Teams: the game. Make teams from the list of 8, enter each round's scores,
    follow the standings, then the finals and the results.
-   The session is kept in this browser (localStorage). Game rules live in session.js. */
+   The game is kept by live.js (this browser, or shared live). Game rules live in session.js.
+   Which round you are looking at is yours alone; scores and new rounds are shared. */
 (() => {
   'use strict';
 
   const S = window.PadelSession;
-  const L = window.PadelList;
+  const store = window.PadelStore;
   const { toast, buzz, el } = window.PadelUI;
-  const SESSION_KEY = 'padel-teams/session/v1';
-  const PLAYERS_KEY = 'padel-teams/players/v1';
   const $ = (sel) => document.querySelector(sel);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12h12"/></svg>';
@@ -31,22 +30,15 @@
   const nextLabel = $('#nextLabel');
   const nextMsg = $('#nextMsg');
 
-  let players = readPlayers();
-  let session = load();
+  let players = store.players();
+  let session = store.session();
+  let view = session ? session.current : 0; // the round on screen, on this phone only
   let showResults = !!session && S.finished(session);
+  let rendered = ''; // which round and teams are drawn, to update in place when a friend scores
 
-  /* ---------- storage ---------- */
-  function readPlayers() {
-    try { return L.readList(JSON.parse(localStorage.getItem(PLAYERS_KEY))); } catch { return []; }
-  }
-  function load() {
-    try { return S.readSession(JSON.parse(localStorage.getItem(SESSION_KEY))); } catch { return null; }
-  }
-  function save() {
-    try {
-      if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-      else localStorage.removeItem(SESSION_KEY);
-    } catch { /* storage full or private mode: the game still runs until the page closes */ }
+  function setSession(next) {
+    session = next;
+    store.apply({ t: 'sess', s: next });
   }
 
   const nameOf = (id) => (session.players.find((p) => p.id === id) || {}).name || '?';
@@ -84,9 +76,9 @@
     const fmtKey = (document.querySelector('input[name="format"]:checked') || {}).value || 'hybrid';
     const result = S.createSession(players, fmtKey);
     if (result.error) { renderStart(); return; }
-    session = result.session;
+    setSession(result.session);
+    view = 0;
     showResults = false;
-    save();
     buzz(10);
     renderAll(true);
   });
@@ -97,8 +89,10 @@
   }
 
   function renderRound() {
-    const round = session.rounds[session.current];
+    view = Math.min(view, session.rounds.length - 1);
+    const round = session.rounds[view];
     const f = format();
+    rendered = roundKey();
     $('#roundMeta').textContent = `${round.phase === 2 ? 'Finals' : f.label} · ${round.points} points`;
     $('#roundTitle').textContent = roundLabel(round);
     renderStrip();
@@ -115,13 +109,12 @@
       const li = el('li', i === S.SCHEDULE.length ? 'finals-start' : null);
       const b = el('button', null, i < S.SCHEDULE.length ? String(i + 1) : `F${i - S.SCHEDULE.length + 1}`);
       b.type = 'button';
-      b.disabled = !round;
+      b.disabled = !round || i > session.current;
       if (round && S.roundDone(round)) b.classList.add('done');
-      if (i === session.current) b.setAttribute('aria-current', 'step');
+      if (i === view) b.setAttribute('aria-current', 'step');
       b.setAttribute('aria-label', round ? `${roundLabel(round)}${S.roundDone(round) ? ', scored' : ''}` : `Round ${i + 1}, not yet`);
       b.addEventListener('click', () => {
-        session = S.goTo(session, i);
-        save();
+        view = i;
         renderRound();
       });
       li.append(b);
@@ -185,12 +178,12 @@
     input.setAttribute('aria-label', `Points for ${teamName}`);
     input.value = valueFor(round, match, which);
 
-    const roundIndex = session.current;
+    const roundIndex = view;
     // typing: the field being typed in, left alone so the cursor does not jump
     const put = (v, typing) => {
       const sa = v == null ? null : which === 'a' ? v : round.points - v;
-      session = S.setScore(session, roundIndex, index, sa);
-      save();
+      store.apply({ t: 'score', r: roundIndex, m: index, sa }, `score:${roundIndex}:${index}`);
+      session = store.session();
       refreshCourt(roundIndex, index, typing);
     };
     input.addEventListener('input', () => {
@@ -271,31 +264,36 @@
   /* ---------- next button ---------- */
   function renderNext() {
     const f = format();
-    const round = session.rounds[session.current];
-    const last = session.current >= f.rounds - 1;
+    const round = session.rounds[view];
+    const last = view >= f.rounds - 1;
+    const behind = view < session.current; // looking back at a played round
     const done = S.roundDone(round);
     let label = 'Next round';
     if (last) label = 'See results';
-    else if (f.finals && session.current === S.SCHEDULE.length - 1) label = 'Start finals';
+    else if (!behind && f.finals && view === S.SCHEDULE.length - 1) label = 'Start finals';
     nextLabel.textContent = label;
-    nextBtn.disabled = last ? !S.finished(session) : !done;
-    if (!done) nextMsg.textContent = 'Enter both scores to go on';
+    nextBtn.disabled = last ? !S.finished(session) : !behind && !done;
+    if (!behind && !done) nextMsg.textContent = 'Enter both scores to go on';
     else if (last && !S.finished(session)) nextMsg.textContent = 'Some rounds still have no score';
     else if (label === 'Start finals') nextMsg.textContent = 'Top 4 go to court 1, bottom 4 to court 2';
     else nextMsg.textContent = '';
   }
 
   nextBtn.addEventListener('click', () => {
-    if (session.current >= format().rounds - 1) {
+    if (view >= format().rounds - 1) {
       if (!S.finished(session)) return;
       showResults = true;
       buzz([10, 40, 10]);
       renderAll(true);
       return;
     }
-    if (!S.canAdvance(session)) return;
-    session = S.advance(session);
-    save();
+    if (view < session.current) {
+      view += 1;
+    } else {
+      if (!S.canAdvance(session)) return;
+      setSession(S.advance(session));
+      view = session.current;
+    }
     buzz(8);
     renderRound();
     window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
@@ -328,27 +326,66 @@
   /* ---------- end / new game (undo instead of a confirm) ---------- */
   function endGame(text) {
     const before = session;
-    session = null;
+    const beforeView = view;
+    setSession(null);
     showResults = false;
-    save();
     renderAll(true);
     toast(text, 'Undo', () => {
-      session = before;
+      setSession(before);
+      view = beforeView;
       showResults = S.finished(before);
-      save();
       renderAll(true);
     });
   }
   $('#endBtn').addEventListener('click', () => endGame('Game ended'));
   $('#newBtn').addEventListener('click', () => endGame('Back to the list'));
 
-  /* ---------- keep in step ---------- */
-  document.addEventListener('players:change', (event) => {
-    players = event.detail;
-    if (!session) renderStart();
-  });
-  window.addEventListener('storage', (event) => {
-    if (event.key === SESSION_KEY) { session = load(); renderAll(false); }
+  /* ---------- keep in step with friends' phones ---------- */
+  function roundKey() {
+    if (!session) return '';
+    const round = session.rounds[view];
+    return `${session.startedAt}:${view}:${JSON.stringify(round.matches.map((m) => [m.a, m.b]))}`;
+  }
+
+  // A friend scored: change the numbers in place, leave the field being typed in alone.
+  function softRefresh() {
+    const round = session.rounds[view];
+    round.matches.forEach((match, i) => {
+      const box = courtsEl.querySelector(`[data-match="${i}"]`);
+      if (!box) return;
+      box.querySelectorAll('.side').forEach((s) => {
+        const input = s.querySelector('input');
+        if (input !== document.activeElement) input.value = valueFor(round, match, s.dataset.side);
+      });
+      paintWin(box, round, match);
+    });
+    renderStrip();
+    renderTable();
+    renderNext();
+  }
+
+  store.subscribe((source) => {
+    if (source === 'status') return;
+    players = store.players();
+    const prev = session;
+    session = store.session();
+    if (source === 'self') { if (!session) renderStart(); return; }
+
+    if (!session) {
+      if (prev) { showResults = false; renderAll(false); } else renderStart();
+      return;
+    }
+    if (!prev || prev.startedAt !== session.startedAt) {
+      // a friend started a game: everyone goes to it
+      view = session.current;
+      showResults = false;
+      renderAll(!prev);
+      return;
+    }
+    if (session.current > prev.current && view === prev.current) view = session.current; // follow the group
+    if (showResults) { if (S.finished(session)) renderResults(); else renderAll(false); return; }
+    if (views.game.hidden) { renderAll(false); return; }
+    if (roundKey() === rendered) softRefresh(); else renderRound();
   });
 
   renderAll(false);

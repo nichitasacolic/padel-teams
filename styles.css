@@ -84,6 +84,26 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   font: 500 18px/1 var(--disp);
 }
 .brand-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--acc); }
+/* play together: the live link, with a dot that says whether phones are connected */
+.top-end { display: flex; align-items: center; gap: 16px; }
+.live-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--hi);
+  font: 500 13px/1 var(--sans);
+  color: var(--ink);
+  transition: transform 0.1s var(--ease), border-color 0.15s var(--ease);
+}
+.live-btn:hover { border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
+.live-btn:active { transform: scale(0.97); }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mute); opacity: 0.6; transition: background-color 0.3s var(--ease); }
+.live-btn[data-net="live"] .live-dot { background: #2f9e62; opacity: 1; }
+.live-btn[data-net="offline"] .live-dot { background: var(--acc); opacity: 1; }
 .today {
   margin: 0;
   font: 400 12px/1 var(--mono);
@@ -584,6 +604,7 @@ h1 {
   .row { gap: 10px; }
   .row .name { font-size: 20px; }
   .seg { grid-template-columns: 1fr; }
+  .today { display: none; }
   .court { padding: 16px 16px 8px; }
   .player { gap: 4px; font-size: 13px; }
   .player::before { width: 6px; height: 6px; }

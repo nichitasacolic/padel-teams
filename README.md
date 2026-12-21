@@ -26,11 +26,17 @@ A small web app for a padel session with friends. Everyone puts in their name, t
 
 Standings: most points, then most wins.
 
-## Where the list and the game are kept
+## Play together
 
-In the browser that opened the page (`localStorage`), so a reload keeps everything. There is no server, no account and no tracking. The list is per device, so for now one phone gets passed around. Signing in from everyone's own phone needs a small shared database; that's a later step.
+Tap **Play together** in the top bar. The list (and the game, if one is running) goes live and you get a link like `padelvineri.github.io/?game=abc123xyz0` to send to your friends. Everyone who opens it sees the same list and game, and every name and score shows up on all phones within a second.
 
-The fonts (Inter, Space Grotesk, JetBrains Mono) load from Google Fonts. Without a connection the page falls back to system fonts.
+How it works: the phone that tapped **Play together** is the host. Friends' phones connect straight to it with WebRTC through [PeerJS](https://peerjs.com) (free, no account, no keys; its public server only introduces the phones, and its relay helps phones that cannot reach each other directly). Every change is a small op; the host keeps their order and passes each one to every phone (`sync.js`, `live.js`).
+
+- The host phone has to keep the page open. If it locks or reloads, friends see "Offline" and reconnect by themselves when it is back; scores typed meanwhile are sent then.
+- Anyone with the link can see and change that game, like a shared note.
+- Without **Play together** everything stays in this browser (`localStorage`), as before.
+
+The fonts (Inter, Space Grotesk, JetBrains Mono) load from Google Fonts and PeerJS from jsDelivr (with an integrity check). Without a connection the page falls back to system fonts and to this-phone-only.
 
 ## Run it
 
@@ -54,5 +60,7 @@ Needs Node 18 or newer. No dependencies.
 | `list.js` | the list rules (clean names, no duplicates, limit of 64), shared with the tests |
 | `game.js` | the game screens: make teams, scores, standings, results |
 | `session.js` | the game rules (schedule, scores, finals, places), shared with the tests |
-| `tests/` | tests for `list.js` and `session.js` |
+| `sync.js` | how changes from all phones are merged (ops), shared with the tests |
+| `live.js` | where the list and game live: this browser, or live with friends |
+| `tests/` | tests for `list.js`, `session.js` and `sync.js` |
 | `icons/icon.svg` | tab icon |

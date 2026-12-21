@@ -18,7 +18,10 @@
   <header class="top">
     <div class="in">
       <a class="brand" href="./"><span class="brand-dot" aria-hidden="true"></span>Padel Teams</a>
-      <p class="today" id="today"></p>
+      <div class="top-end">
+        <p class="today" id="today"></p>
+        <button class="live-btn" id="liveBtn" type="button" data-net="off"><span class="live-dot" aria-hidden="true"></span><span id="liveLabel">Play together</span></button>
+      </div>
     </div>
   </header>
 
@@ -112,6 +115,9 @@
   <noscript><p class="noscript">This page needs JavaScript to keep the list.</p></noscript>
   <script src="list.js"></script>
   <script src="session.js"></script>
+  <script src="sync.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" integrity="sha384-nlUQ8ZqCbvStErob+biJNzSgltf6urV3VGqhfIfzhmg9RXmpeRm76ELw0pYnKlTR" crossorigin="anonymous"></script>
+  <script src="live.js"></script>
   <script src="app.js"></script>
   <script src="game.js"></script>
 </body>

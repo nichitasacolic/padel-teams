@@ -1,10 +1,10 @@
 /* Padel Teams: the sign-in page. Put a name in, it goes on the list.
-   The list is kept in this browser (localStorage). List rules live in list.js. */
+   The list is kept by live.js (this browser, or shared live). List rules live in list.js. */
 (() => {
   'use strict';
 
   const P = window.PadelList;
-  const STORE_KEY = 'padel-teams/players/v1';
+  const store = window.PadelStore;
   const $ = (sel) => document.querySelector(sel);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const touchScreen = window.matchMedia('(pointer: coarse)');
@@ -28,20 +28,15 @@
     full: () => `The list is full (${P.LIST_MAX} names)`,
   };
 
-  /* ---------- storage ---------- */
-  let players = load();
+  /* ---------- state ---------- */
+  let players = store.players();
 
-  function load() {
-    try { return P.readList(JSON.parse(localStorage.getItem(STORE_KEY))); }
-    catch { return []; }
-  }
-  function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(players)); }
-    catch { /* private mode or storage full: the list still works until the page closes */ }
-  }
   function newId() {
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
     let id = '';
-    while (!id || players.some((p) => p.id === id)) id = Math.random().toString(36).slice(2, 10);
+    while (!id || players.some((p) => p.id === id)) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => chars[b % 36]).join('');
+    }
     return id;
   }
 
@@ -139,8 +134,8 @@
       input.focus();
       return;
     }
-    players = result.list;
-    save();
+    store.apply({ t: 'add', p: result.player });
+    players = store.players();
     render(result.player.id);
     input.value = '';
     input.removeAttribute('aria-invalid');
@@ -159,8 +154,8 @@
     if (!result.player) return;
     const li = listEl.querySelector(`[data-id="${id}"]`);
     const hadFocus = li && li.contains(document.activeElement);
-    players = result.list;
-    save();
+    store.apply({ t: 'rm', id });
+    players = store.players();
 
     const done = () => {
       render();
@@ -181,8 +176,8 @@
     }
 
     toast(`${result.player.name} removed`, 'Undo', () => {
-      players = P.insertPlayer(players, result.player, result.index);
-      save();
+      store.apply({ t: 'restore', list: [result.player] });
+      players = store.players();
       render(result.player.id);
     });
   }
@@ -190,22 +185,54 @@
   clearBtn.addEventListener('click', () => {
     if (!players.length) return;
     const before = players;
-    players = [];
-    save();
+    store.apply({ t: 'clear' });
+    players = store.players();
     render();
     input.focus({ preventScroll: true });
     toast(`List cleared (${before.length})`, 'Undo', () => {
-      // bring the old names back first; names added since stay at the end
-      players = P.readList(before.concat(players));
-      save();
+      // the old names come back in their places; names added since stay
+      store.apply({ t: 'restore', list: before });
+      players = store.players();
       render();
     });
   });
 
-  // Another tab of the same browser changed the list: show it here too.
-  window.addEventListener('storage', (event) => {
-    if (event.key === STORE_KEY) { players = load(); render(); }
+  // A friend's phone (or another tab) changed the list: show it here too.
+  store.subscribe((source) => {
+    if (source !== 'remote') return;
+    const next = store.players();
+    if (next === players) return;
+    const fresh = next.find((p) => !players.some((q) => q.id === p.id));
+    players = next;
+    render(fresh && fresh.id);
   });
+
+  /* ---------- play together: share the live link ---------- */
+  const liveBtn = $('#liveBtn');
+  const liveLabel = $('#liveLabel');
+  function renderLive() {
+    const { mode, net } = store.status();
+    liveBtn.dataset.net = mode === 'local' ? 'off' : net;
+    liveLabel.textContent = mode === 'local' ? 'Play together'
+      : net === 'live' ? 'Live · share' : net === 'offline' ? 'Offline · retrying' : 'Connecting';
+  }
+  async function share(url) {
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Padel Teams', text: 'Put your name on the padel list', url }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); toast('Link copied, send it to your friends'); }
+    catch { toast(url); }
+  }
+  liveBtn.addEventListener('click', () => {
+    const first = store.status().mode === 'local';
+    const url = store.goLive();
+    renderLive();
+    if (first) toast('This list is live now');
+    share(url);
+  });
+  store.subscribe((source) => { if (source === 'status') renderLive(); });
+  renderLive();
 
   // Lets :active press styles show on iPhone.
   document.addEventListener('touchstart', () => {}, { passive: true });
