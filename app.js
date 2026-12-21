@@ -77,6 +77,8 @@
     listEl.hidden = n === 0;
     emptyEl.hidden = n > 0;
     clearBtn.hidden = n === 0;
+    // game.js listens to know who is on the list
+    document.dispatchEvent(new CustomEvent('players:change', { detail: players.slice() }));
   }
 
   /* ---------- feedback ---------- */
@@ -210,5 +212,6 @@
   document.addEventListener('touchstart', () => {}, { passive: true });
 
   $('#today').textContent = dayFmt.format(new Date());
+  window.PadelUI = { toast, buzz, el };
   render();
 })();

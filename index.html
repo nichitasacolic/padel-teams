@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Padel Teams</title>
-  <meta name="description" content="Sign in for today's padel game: put your name in and it goes on the list.">
+  <meta name="description" content="Sign in for today's padel game: make the teams and keep the score.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#e9ecee" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0b0d0e" media="(prefers-color-scheme: dark)">
@@ -23,7 +23,7 @@
   </header>
 
   <main>
-    <section class="hero" aria-labelledby="title">
+    <section class="hero" id="signin" aria-labelledby="title">
       <div class="in">
         <div class="copy">
           <p class="eyebrow ld" style="--i:0"><b>01</b> / Sign in</p>
@@ -53,7 +53,55 @@
           <div class="panel-foot">
             <button class="text-btn" id="clearBtn" type="button">Clear list</button>
           </div>
+          <div class="start" id="startBox">
+            <fieldset class="seg">
+              <legend class="sr">Format</legend>
+              <label><input type="radio" name="format" value="hybrid" checked><span><b>Americano + finals</b><small>9 rounds · 16 pts, finals 20</small></span></label>
+              <label><input type="radio" name="format" value="americano"><span><b>Americano</b><small>7 rounds · 24 pts</small></span></label>
+            </fieldset>
+            <button class="pill wide" id="startBtn" type="button">Make teams<i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 12h13M13 6.5 18.5 12 13 17.5"/></svg></i></button>
+            <p class="msg" id="startMsg" aria-live="polite"></p>
+          </div>
         </section>
+      </div>
+    </section>
+
+    <section class="stage" id="game" hidden aria-labelledby="roundTitle">
+      <div class="in">
+        <div class="game-head">
+          <p class="eyebrow"><b id="roundNo">02</b> / <span id="roundMeta"></span></p>
+          <h1 class="round-title" id="roundTitle" tabindex="-1">Round 1</h1>
+          <nav class="rounds" aria-label="Rounds"><ol id="roundStrip"></ol></nav>
+        </div>
+        <div class="game-grid">
+          <div class="courts" id="courts"></div>
+          <aside class="panel table" aria-labelledby="tableTitle">
+            <div class="panel-head">
+              <h2 id="tableTitle">Standings</h2>
+              <span class="count" id="tableNote">Pts</span>
+            </div>
+            <div id="table"></div>
+          </aside>
+        </div>
+        <div class="game-foot">
+          <button class="pill" id="nextBtn" type="button"><span id="nextLabel">Next round</span><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 12h13M13 6.5 18.5 12 13 17.5"/></svg></i></button>
+          <p class="msg" id="nextMsg" aria-live="polite"></p>
+          <button class="text-btn" id="endBtn" type="button">End game</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="stage" id="results" hidden aria-labelledby="resultsTitle">
+      <div class="in">
+        <div class="game-head">
+          <p class="eyebrow"><b>03</b> / <span id="resultsMeta">Final</span></p>
+          <h1 class="round-title" id="resultsTitle" tabindex="-1">Results</h1>
+        </div>
+        <ol class="podium" id="podium"></ol>
+        <div class="game-foot">
+          <button class="pill" id="newBtn" type="button">New game<i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 12h13M13 6.5 18.5 12 13 17.5"/></svg></i></button>
+          <button class="text-btn" id="backBtn" type="button">Back to the scores</button>
+        </div>
       </div>
     </section>
   </main>
@@ -64,6 +112,8 @@
 
   <noscript><p class="noscript">This page needs JavaScript to keep the list.</p></noscript>
   <script src="list.js"></script>
+  <script src="session.js"></script>
   <script src="app.js"></script>
+  <script src="game.js"></script>
 </body>
 </html>

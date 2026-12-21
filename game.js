@@ -1,0 +1,336 @@
+/* Padel Teams: the game. Make teams from the list of 8, enter each round's scores,
+   follow the standings, then the finals and the results.
+   The session is kept in this browser (localStorage). Game rules live in session.js. */
+(() => {
+  'use strict';
+
+  const S = window.PadelSession;
+  const L = window.PadelList;
+  const { toast, buzz, el } = window.PadelUI;
+  const SESSION_KEY = 'padel-teams/session/v1';
+  const PLAYERS_KEY = 'padel-teams/players/v1';
+  const $ = (sel) => document.querySelector(sel);
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const pad = (n) => String(n).padStart(2, '0');
+  const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12h12"/></svg>';
+  const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12h12M12 6v12"/></svg>';
+
+  const views = { signin: $('#signin'), game: $('#game'), results: $('#results') };
+  const startBtn = $('#startBtn');
+  const startMsg = $('#startMsg');
+  const courtsEl = $('#courts');
+  const tableEl = $('#table');
+  const nextBtn = $('#nextBtn');
+  const nextLabel = $('#nextLabel');
+  const nextMsg = $('#nextMsg');
+
+  let players = readPlayers();
+  let session = load();
+  let showResults = !!session && S.finished(session);
+
+  /* ---------- storage ---------- */
+  function readPlayers() {
+    try { return L.readList(JSON.parse(localStorage.getItem(PLAYERS_KEY))); } catch { return []; }
+  }
+  function load() {
+    try { return S.readSession(JSON.parse(localStorage.getItem(SESSION_KEY))); } catch { return null; }
+  }
+  function save() {
+    try {
+      if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      else localStorage.removeItem(SESSION_KEY);
+    } catch { /* storage full or private mode: the game still runs until the page closes */ }
+  }
+
+  const nameOf = (id) => (session.players.find((p) => p.id === id) || {}).name || '?';
+  const format = () => S.FORMATS[session.format];
+
+  /* ---------- which screen ---------- */
+  function show(name, focus) {
+    Object.entries(views).forEach(([key, node]) => { node.hidden = key !== name; });
+    if (focus) {
+      window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+      const title = views[name].querySelector('h1');
+      if (title) title.focus({ preventScroll: true });
+    }
+  }
+
+  function renderAll(focus) {
+    if (!session) { renderStart(); show('signin', focus); return; }
+    if (showResults && S.finished(session)) { renderResults(); show('results', focus); return; }
+    showResults = false;
+    renderRound();
+    show('game', focus);
+  }
+
+  /* ---------- start box on the sign-in screen ---------- */
+  function renderStart() {
+    const n = players.length;
+    const need = S.PLAYERS - n;
+    startBtn.disabled = need !== 0;
+    if (need > 0) startMsg.textContent = `8 players needed · ${need} more to go`;
+    else if (need < 0) startMsg.textContent = `Exactly 8 players needed · remove ${-need}`;
+    else startMsg.textContent = 'Teams are drawn at random. Everyone plays every round.';
+  }
+
+  startBtn.addEventListener('click', () => {
+    const fmtKey = (document.querySelector('input[name="format"]:checked') || {}).value || 'hybrid';
+    const result = S.createSession(players, fmtKey);
+    if (result.error) { renderStart(); return; }
+    session = result.session;
+    showResults = false;
+    save();
+    buzz(10);
+    renderAll(true);
+  });
+
+  /* ---------- a round ---------- */
+  function roundLabel(round) {
+    return round.phase === 2 ? `Final ${round.n - S.SCHEDULE.length}` : `Round ${round.n}`;
+  }
+
+  function renderRound() {
+    const round = session.rounds[session.current];
+    const f = format();
+    $('#roundNo').textContent = pad(round.n);
+    $('#roundMeta').textContent = `${round.phase === 2 ? 'Finals' : f.label} · ${round.points} points`;
+    $('#roundTitle').textContent = roundLabel(round);
+    renderStrip();
+    courtsEl.replaceChildren(...round.matches.map((m, i) => court(round, m, i)));
+    renderTable();
+    renderNext();
+  }
+
+  function renderStrip() {
+    const strip = $('#roundStrip');
+    const items = [];
+    for (let i = 0; i < format().rounds; i++) {
+      const round = session.rounds[i];
+      const li = el('li', i === S.SCHEDULE.length ? 'finals-start' : null);
+      const b = el('button', null, i < S.SCHEDULE.length ? String(i + 1) : `F${i - S.SCHEDULE.length + 1}`);
+      b.type = 'button';
+      b.disabled = !round;
+      if (round && S.roundDone(round)) b.classList.add('done');
+      if (i === session.current) b.setAttribute('aria-current', 'step');
+      b.setAttribute('aria-label', round ? `${roundLabel(round)}${S.roundDone(round) ? ', scored' : ''}` : `Round ${i + 1}, not yet`);
+      b.addEventListener('click', () => {
+        session = S.goTo(session, i);
+        save();
+        renderRound();
+      });
+      li.append(b);
+      items.push(li);
+    }
+    strip.replaceChildren(...items);
+  }
+
+  function court(round, match, index) {
+    const box = el('article', 'panel court');
+    box.dataset.match = index;
+    const head = el('header', 'court-head');
+    head.append(el('span', 'court-no', `Court ${match.court}`));
+    if (round.phase === 2) head.append(el('span', 'court-tag', match.court === 1 ? 'Places 1–4' : 'Places 5–8'));
+    head.append(el('span', 'court-pts', `to ${round.points}`));
+    box.append(head, side(round, match, index, 'a'), el('div', 'vs', 'vs'), side(round, match, index, 'b'));
+    paintWin(box, round, match);
+    return box;
+  }
+
+  function side(round, match, index, which) {
+    const wrap = el('div', 'side');
+    wrap.dataset.side = which;
+    const team = el('div', 'team');
+    match[which].forEach((id) => {
+      const n = el('span', 'pname', nameOf(id));
+      n.title = nameOf(id);
+      team.append(n);
+    });
+    const teamName = match[which].map(nameOf).join(' and ');
+
+    const score = el('div', 'score');
+    const minus = el('button', 'step');
+    minus.type = 'button';
+    minus.innerHTML = MINUS;
+    minus.setAttribute('aria-label', `One point less for ${teamName}`);
+    const plus = el('button', 'step');
+    plus.type = 'button';
+    plus.innerHTML = PLUS;
+    plus.setAttribute('aria-label', `One point more for ${teamName}`);
+    const input = el('input');
+    input.type = 'text';
+    input.inputMode = 'numeric';
+    input.pattern = '[0-9]*';
+    input.maxLength = 2;
+    input.autocomplete = 'off';
+    input.placeholder = '–';
+    input.setAttribute('aria-label', `Points for ${teamName}`);
+    input.value = valueFor(round, match, which);
+
+    const roundIndex = session.current;
+    // typing: the field being typed in, left alone so the cursor does not jump
+    const put = (v, typing) => {
+      const sa = v == null ? null : which === 'a' ? v : round.points - v;
+      session = S.setScore(session, roundIndex, index, sa);
+      save();
+      refreshCourt(roundIndex, index, typing);
+    };
+    input.addEventListener('input', () => {
+      const digits = input.value.replace(/\D/g, '');
+      if (digits !== input.value) input.value = digits;
+      put(digits === '' ? null : Math.min(round.points, Number(digits)), input);
+    });
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('blur', () => { input.value = valueFor(session.rounds[roundIndex], session.rounds[roundIndex].matches[index], which); });
+    const stepBy = (d) => {
+      const m = session.rounds[roundIndex].matches[index];
+      const cur = m.sa == null ? null : which === 'a' ? m.sa : S.scoreB(m, round.points);
+      const v = cur == null ? Math.floor(round.points / 2) : Math.min(round.points, Math.max(0, cur + d));
+      put(v, null);
+      buzz(4);
+    };
+    minus.addEventListener('click', () => stepBy(-1));
+    plus.addEventListener('click', () => stepBy(1));
+
+    score.append(minus, input, plus);
+    wrap.append(team, score);
+    return wrap;
+  }
+
+  function valueFor(round, match, which) {
+    if (match.sa == null) return '';
+    return String(which === 'a' ? match.sa : S.scoreB(match, round.points));
+  }
+
+  // After a score change: update the other side, the winner mark, the table and the button.
+  // The field being typed in is left alone so the cursor does not jump.
+  function refreshCourt(roundIndex, index, typing) {
+    const round = session.rounds[roundIndex];
+    const match = round.matches[index];
+    const box = courtsEl.querySelector(`[data-match="${index}"]`);
+    if (!box) return;
+    box.querySelectorAll('.side').forEach((s) => {
+      const input = s.querySelector('input');
+      if (input !== typing) input.value = valueFor(round, match, s.dataset.side);
+    });
+    paintWin(box, round, match);
+    renderStrip();
+    renderTable();
+    renderNext();
+  }
+
+  function paintWin(box, round, match) {
+    const sb = S.scoreB(match, round.points);
+    box.querySelector('[data-side="a"]').classList.toggle('win', match.sa != null && match.sa > sb);
+    box.querySelector('[data-side="b"]').classList.toggle('win', match.sa != null && sb > match.sa);
+    box.classList.toggle('scored', match.sa != null);
+  }
+
+  /* ---------- standings ---------- */
+  function renderTable() {
+    const groups = session.brackets
+      ? (() => {
+        const ranked = S.finalRanking(session);
+        return [['Court 1 · places 1–4', ranked.slice(0, 4)], ['Court 2 · places 5–8', ranked.slice(4)]];
+      })()
+      : [[null, S.standings(session).map((p, i) => ({ ...p, place: i + 1 }))]];
+    const nodes = [];
+    groups.forEach(([label, rows]) => {
+      if (label) nodes.push(el('p', 'group', label));
+      const ol = el('ol', 'standings');
+      rows.forEach((p) => {
+        const li = el('li', p.place === 1 && p.points > 0 ? 'lead-row' : null);
+        const name = el('span', 'name', p.name);
+        name.title = p.name;
+        li.append(el('span', 'idx', pad(p.place)), name, el('span', 'w', `${p.wins}W`), el('span', 'pts', String(p.points)));
+        ol.append(li);
+      });
+      nodes.push(ol);
+    });
+    tableEl.replaceChildren(...nodes);
+  }
+
+  /* ---------- next button ---------- */
+  function renderNext() {
+    const f = format();
+    const round = session.rounds[session.current];
+    const last = session.current >= f.rounds - 1;
+    const done = S.roundDone(round);
+    let label = 'Next round';
+    if (last) label = 'See results';
+    else if (f.finals && session.current === S.SCHEDULE.length - 1) label = 'Start finals';
+    nextLabel.textContent = label;
+    nextBtn.disabled = last ? !S.finished(session) : !done;
+    if (!done) nextMsg.textContent = 'Enter the score of both courts to go on.';
+    else if (last && !S.finished(session)) nextMsg.textContent = 'Some rounds still have no score.';
+    else if (label === 'Start finals') nextMsg.textContent = 'Top 4 go to court 1, bottom 4 to court 2.';
+    else nextMsg.textContent = '';
+  }
+
+  nextBtn.addEventListener('click', () => {
+    if (session.current >= format().rounds - 1) {
+      if (!S.finished(session)) return;
+      showResults = true;
+      buzz([10, 40, 10]);
+      renderAll(true);
+      return;
+    }
+    if (!S.canAdvance(session)) return;
+    session = S.advance(session);
+    save();
+    buzz(8);
+    renderRound();
+    window.scrollTo({ top: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    $('#roundTitle').focus({ preventScroll: true });
+  });
+
+  /* ---------- results ---------- */
+  function renderResults() {
+    const ranked = S.finalRanking(session);
+    $('#resultsMeta').textContent = `${format().label} · ${session.rounds.length} rounds`;
+    const rows = [];
+    ranked.forEach((p) => {
+      // with finals, court 1 decides places 1-4 and court 2 places 5-8, whatever the points
+      if (session.brackets && (p.place === 1 || p.place === 5)) {
+        const label = el('li', 'group', p.place === 1 ? 'Court 1 final · places 1–4' : 'Court 2 final · places 5–8');
+        label.setAttribute('aria-hidden', 'true');
+        rows.push(label);
+      }
+      const li = el('li', p.place <= 3 ? `top top${p.place}` : null);
+      const name = el('span', 'name', p.name);
+      name.title = p.name;
+      li.append(el('span', 'place', pad(p.place)), name, el('span', 'w', `${p.wins}W`), el('span', 'pts', `${p.points} pts`));
+      rows.push(li);
+    });
+    $('#podium').replaceChildren(...rows);
+  }
+
+  $('#backBtn').addEventListener('click', () => { showResults = false; renderAll(true); });
+
+  /* ---------- end / new game (undo instead of a confirm) ---------- */
+  function endGame(text) {
+    const before = session;
+    session = null;
+    showResults = false;
+    save();
+    renderAll(true);
+    toast(text, 'Undo', () => {
+      session = before;
+      showResults = S.finished(before);
+      save();
+      renderAll(true);
+    });
+  }
+  $('#endBtn').addEventListener('click', () => endGame('Game ended'));
+  $('#newBtn').addEventListener('click', () => endGame('Back to the list'));
+
+  /* ---------- keep in step ---------- */
+  document.addEventListener('players:change', (event) => {
+    players = event.detail;
+    if (!session) renderStart();
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key === SESSION_KEY) { session = load(); renderAll(false); }
+  });
+
+  renderAll(false);
+})();
