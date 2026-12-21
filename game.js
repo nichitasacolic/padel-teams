@@ -11,9 +11,16 @@
   const PLAYERS_KEY = 'padel-teams/players/v1';
   const $ = (sel) => document.querySelector(sel);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const pad = (n) => String(n).padStart(2, '0');
   const MINUS = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12h12"/></svg>';
   const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 12h12M12 6v12"/></svg>';
+  // Top-down padel court, 20 m x 10 m: glass walls, service lines 3 m from the back walls,
+  // centre service line, and the net with its two posts.
+  const COURT = '<svg viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">'
+    + '<rect class="wall" x="1" y="1" width="198" height="98"/>'
+    + '<path class="line" d="M30.5 1V99M169.5 1V99M30.5 50H169.5"/>'
+    + '<path class="net" d="M100 0V100"/>'
+    + '<rect class="post" x="98.5" y="0" width="3" height="3"/><rect class="post" x="98.5" y="97" width="3" height="3"/>'
+    + '</svg>';
 
   const views = { signin: $('#signin'), game: $('#game'), results: $('#results') };
   const startBtn = $('#startBtn');
@@ -70,7 +77,7 @@
     startBtn.disabled = need !== 0;
     if (need > 0) startMsg.textContent = `8 players needed · ${need} more to go`;
     else if (need < 0) startMsg.textContent = `Exactly 8 players needed · remove ${-need}`;
-    else startMsg.textContent = 'Teams are drawn at random. Everyone plays every round.';
+    else startMsg.textContent = 'Teams are drawn at random, everyone plays every round';
   }
 
   startBtn.addEventListener('click', () => {
@@ -92,7 +99,6 @@
   function renderRound() {
     const round = session.rounds[session.current];
     const f = format();
-    $('#roundNo').textContent = pad(round.n);
     $('#roundMeta').textContent = `${round.phase === 2 ? 'Finals' : f.label} · ${round.points} points`;
     $('#roundTitle').textContent = roundLabel(round);
     renderStrip();
@@ -131,20 +137,33 @@
     head.append(el('span', 'court-no', `Court ${match.court}`));
     if (round.phase === 2) head.append(el('span', 'court-tag', match.court === 1 ? 'Places 1–4' : 'Places 5–8'));
     head.append(el('span', 'court-pts', `to ${round.points}`));
-    box.append(head, side(round, match, index, 'a'), el('div', 'vs', 'vs'), side(round, match, index, 'b'));
+    const scores = el('div', 'scores');
+    scores.append(side(round, match, index, 'a'), side(round, match, index, 'b'));
+    box.append(head, pitch(match), scores);
     paintWin(box, round, match);
+    return box;
+  }
+
+  // The court with team A on the left half and team B on the right, one player per service box.
+  function pitch(match) {
+    const box = el('div', 'pitch');
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', `${match.a.map(nameOf).join(' and ')} against ${match.b.map(nameOf).join(' and ')}`);
+    box.innerHTML = COURT;
+    match.a.concat(match.b).forEach((id, i) => {
+      const p = el('span', `player q${i + 1}`);
+      p.setAttribute('aria-hidden', 'true');
+      const n = el('span', 'pn', nameOf(id));
+      p.title = nameOf(id);
+      p.append(n);
+      box.append(p);
+    });
     return box;
   }
 
   function side(round, match, index, which) {
     const wrap = el('div', 'side');
     wrap.dataset.side = which;
-    const team = el('div', 'team');
-    match[which].forEach((id) => {
-      const n = el('span', 'pname', nameOf(id));
-      n.title = nameOf(id);
-      team.append(n);
-    });
     const teamName = match[which].map(nameOf).join(' and ');
 
     const score = el('div', 'score');
@@ -192,7 +211,7 @@
     plus.addEventListener('click', () => stepBy(1));
 
     score.append(minus, input, plus);
-    wrap.append(team, score);
+    wrap.append(score);
     return wrap;
   }
 
@@ -238,10 +257,10 @@
       if (label) nodes.push(el('p', 'group', label));
       const ol = el('ol', 'standings');
       rows.forEach((p) => {
-        const li = el('li', p.place === 1 && p.points > 0 ? 'lead-row' : null);
+        const li = el('li');
         const name = el('span', 'name', p.name);
         name.title = p.name;
-        li.append(el('span', 'idx', pad(p.place)), name, el('span', 'w', `${p.wins}W`), el('span', 'pts', String(p.points)));
+        li.append(el('span', 'idx', String(p.place)), name, el('span', 'w', `${p.wins}W`), el('span', 'pts', String(p.points)));
         ol.append(li);
       });
       nodes.push(ol);
@@ -260,9 +279,9 @@
     else if (f.finals && session.current === S.SCHEDULE.length - 1) label = 'Start finals';
     nextLabel.textContent = label;
     nextBtn.disabled = last ? !S.finished(session) : !done;
-    if (!done) nextMsg.textContent = 'Enter the score of both courts to go on.';
-    else if (last && !S.finished(session)) nextMsg.textContent = 'Some rounds still have no score.';
-    else if (label === 'Start finals') nextMsg.textContent = 'Top 4 go to court 1, bottom 4 to court 2.';
+    if (!done) nextMsg.textContent = 'Enter both scores to go on';
+    else if (last && !S.finished(session)) nextMsg.textContent = 'Some rounds still have no score';
+    else if (label === 'Start finals') nextMsg.textContent = 'Top 4 go to court 1, bottom 4 to court 2';
     else nextMsg.textContent = '';
   }
 
@@ -298,7 +317,7 @@
       const li = el('li', p.place <= 3 ? `top top${p.place}` : null);
       const name = el('span', 'name', p.name);
       name.title = p.name;
-      li.append(el('span', 'place', pad(p.place)), name, el('span', 'w', `${p.wins}W`), el('span', 'pts', `${p.points} pts`));
+      li.append(el('span', 'place', String(p.place)), name, el('span', 'w', `${p.wins}W`), el('span', 'pts', `${p.points} pts`));
       rows.push(li);
     });
     $('#podium').replaceChildren(...rows);

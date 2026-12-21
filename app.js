@@ -20,13 +20,12 @@
 
   const timeFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
   const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  const pad = (n) => String(n).padStart(2, '0');
   const X_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
 
   const ERRORS = {
-    empty: () => 'Type your name first.',
-    duplicate: (name) => `${name} is already on the list.`,
-    full: () => `The list is full (${P.LIST_MAX} names).`,
+    empty: () => 'Type your name first',
+    duplicate: (name) => `${name} is already on the list`,
+    full: () => `The list is full (${P.LIST_MAX} names)`,
   };
 
   /* ---------- storage ---------- */
@@ -66,14 +65,14 @@
     remove.setAttribute('aria-label', `Remove ${player.name}`);
     remove.innerHTML = X_ICON;
     remove.addEventListener('click', () => removePlayer(player.id));
-    li.append(el('span', 'idx', pad(index + 1)), name, time, remove);
+    li.append(el('span', 'idx', String(index + 1)), name, time, remove);
     return li;
   }
 
   function render(newId) {
     listEl.replaceChildren(...players.map((p, i) => row(p, i, p.id === newId)));
     const n = players.length;
-    countEl.textContent = `${pad(n)} in`;
+    countEl.textContent = `${n} in`;
     listEl.hidden = n === 0;
     emptyEl.hidden = n > 0;
     clearBtn.hidden = n === 0;
@@ -145,7 +144,7 @@
     render(result.player.id);
     input.value = '';
     input.removeAttribute('aria-invalid');
-    say(`You’re in, ${result.player.name}.`);
+    say(`You’re in, ${result.player.name}`);
     buzz(8);
     // On phones, drop the keyboard so the list is visible; on a computer keep typing.
     if (touchScreen.matches) input.blur();
